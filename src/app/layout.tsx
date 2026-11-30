@@ -3,7 +3,7 @@ import './globals.css'
 import { AppShell } from '@/components/layout/app-shell'
 
 export const metadata: Metadata = {
-  title: '个人工作台 | Master & Career OS',
+  title: 'Master & Career OS',
   description: '专为硕士研究生打造的一体化科研进度、秋招求职与生活管理工作台',
   manifest: '/manifest.json',
 }

@@ -104,7 +104,6 @@ export function Sidebar({ isMobile = false, onClose }: SidebarProps) {
                 <h1 className="font-bold text-sm sm:text-base tracking-tight text-white flex items-center gap-1.5 font-sans">
                   Workspace <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-white/[0.08] text-zinc-300 font-mono border border-white/[0.12]">AI OS</span>
                 </h1>
-                <p className="text-xs text-zinc-400 font-normal">Academic & Career Studio</p>
               </div>
             </Link>
 
