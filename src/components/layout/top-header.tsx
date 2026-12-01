@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react'
 import { Calendar, Clock, Sparkles, Menu, X, Check } from 'lucide-react'
 import { getDaysLeft } from '@/lib/utils'
-import { DEFAULT_CAREER_COUNTDOWN, StorageService } from '@/lib/storage'
+import { DEFAULT_CAREER_COUNTDOWN, DEFAULT_THESIS_COUNTDOWN, StorageService } from '@/lib/storage'
 import { CalendarModal } from './calendar-modal'
 
 interface TopHeaderProps {
@@ -15,22 +15,17 @@ export function TopHeader({ onOpenMobileMenu }: TopHeaderProps) {
   const [currentDate, setCurrentDate] = useState('')
   const [currentTime, setCurrentTime] = useState('')
   const [careerTarget, setCareerTarget] = useState(DEFAULT_CAREER_COUNTDOWN)
-  const [thesisDays, setThesisDays] = useState({ days: 0, isOverdue: false })
+  const [thesisTarget, setThesisTarget] = useState(DEFAULT_THESIS_COUNTDOWN)
   const [isCalendarOpen, setIsCalendarOpen] = useState(false)
 
   // 倒计时日期修改弹窗
-  const [editingDeadline, setEditingDeadline] = useState<{
-    type: 'career' | 'thesis'
-    title: string
-    currentDate: string
-  } | null>(null)
+  const [editingDeadline, setEditingDeadline] = useState<'career' | 'thesis' | null>(null)
   const [tempDate, setTempDate] = useState('')
   const [tempTitle, setTempTitle] = useState('')
 
   const refreshDeadlines = () => {
-    const thesisDate = StorageService.getThesisDraftDeadline()
     setCareerTarget(StorageService.getCareerCountdown())
-    setThesisDays(getDaysLeft(thesisDate))
+    setThesisTarget(StorageService.getThesisCountdown())
   }
 
   useEffect(() => {
@@ -71,34 +66,20 @@ export function TopHeader({ onOpenMobileMenu }: TopHeaderProps) {
     }
   }, [])
 
-  const handleOpenEditCareer = () => {
-    const current = StorageService.getCareerCountdown()
-    setTempDate(current.date)
-    setTempTitle(current.title)
-    setEditingDeadline({
-      type: 'career',
-      title: '编辑倒计时',
-      currentDate: current.date,
-    })
-  }
-
-  const handleOpenEditThesis = () => {
-    const current = StorageService.getThesisDraftDeadline()
-    setTempDate(current)
-    setEditingDeadline({
-      type: 'thesis',
-      title: '调整论文初稿目标日期',
-      currentDate: current,
-    })
+  const handleOpenEditDeadline = (type: 'career' | 'thesis') => {
+    const target = type === 'career' ? StorageService.getCareerCountdown() : StorageService.getThesisCountdown()
+    setTempDate(target.date)
+    setTempTitle(target.title)
+    setEditingDeadline(type)
   }
 
   const handleSaveDeadline = () => {
-    if (!tempDate || !editingDeadline) return
-    if (editingDeadline.type === 'career') {
-      if (!tempTitle.trim()) return
-      StorageService.saveCareerCountdown({ title: tempTitle, date: tempDate })
+    if (!tempDate || !tempTitle.trim() || !editingDeadline) return
+    const target = { title: tempTitle, date: tempDate }
+    if (editingDeadline === 'career') {
+      StorageService.saveCareerCountdown(target)
     } else {
-      StorageService.saveThesisDraftDeadline(tempDate)
+      StorageService.saveThesisCountdown(target)
     }
     refreshDeadlines()
     setEditingDeadline(null)
@@ -164,12 +145,12 @@ export function TopHeader({ onOpenMobileMenu }: TopHeaderProps) {
 
           {/* 自定义倒计时胶囊 */}
           <button
-            onClick={handleOpenEditCareer}
+            onClick={() => handleOpenEditDeadline('career')}
             title={`编辑倒计时 · ${careerTarget.title}`}
             className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] hover:border-white/20 text-xs text-zinc-300 hover:text-white transition-all group cursor-pointer shrink-0"
           >
             <Clock className="w-3 sm:w-3.5 h-3 sm:h-3.5 text-zinc-400 group-hover:text-white transition-colors shrink-0" />
-            <span className="text-zinc-400 group-hover:text-zinc-200 font-normal hidden md:inline max-w-32 truncate">{careerTarget.title}</span>
+            <span className="text-zinc-400 group-hover:text-zinc-200 font-normal hidden md:inline max-w-24 truncate">{careerTarget.title}</span>
             <span className="font-mono font-bold text-white text-[11px] sm:text-xs">
               {getDaysLeft(careerTarget.date).days} <span className="text-[10px] sm:text-[11px] font-normal text-zinc-500">天</span>
             </span>
@@ -177,14 +158,14 @@ export function TopHeader({ onOpenMobileMenu }: TopHeaderProps) {
 
           {/* 论文初稿倒计时胶囊 (点击修改目标日期) */}
           <button
-            onClick={handleOpenEditThesis}
-            title="点击修改论文初稿目标日期"
+            onClick={() => handleOpenEditDeadline('thesis')}
+            title={`编辑倒计时 · ${thesisTarget.title}`}
             className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] hover:border-white/20 text-xs text-zinc-300 hover:text-white transition-all group cursor-pointer shrink-0"
           >
             <Sparkles className="w-3 sm:w-3.5 h-3 sm:h-3.5 text-zinc-400 group-hover:text-white transition-colors shrink-0" />
-            <span className="text-zinc-400 group-hover:text-zinc-200 font-normal hidden md:inline">论文初稿:</span>
+            <span className="text-zinc-400 group-hover:text-zinc-200 font-normal hidden md:inline max-w-24 truncate">{thesisTarget.title}</span>
             <span className="font-mono font-bold text-white text-[11px] sm:text-xs">
-              {thesisDays.days} <span className="text-[10px] sm:text-[11px] font-normal text-zinc-500">天</span>
+              {getDaysLeft(thesisTarget.date).days} <span className="text-[10px] sm:text-[11px] font-normal text-zinc-500">天</span>
             </span>
           </button>
         </div>
@@ -197,7 +178,7 @@ export function TopHeader({ onOpenMobileMenu }: TopHeaderProps) {
             <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
               <h3 className="text-sm font-bold text-white flex items-center gap-2">
                 <Calendar className="w-4 h-4 text-cyan-400" />
-                <span>{editingDeadline.title}</span>
+                <span>编辑倒计时</span>
               </h3>
               <button
                 onClick={() => setEditingDeadline(null)}
@@ -208,17 +189,15 @@ export function TopHeader({ onOpenMobileMenu }: TopHeaderProps) {
             </div>
 
             <div className="space-y-2">
-              {editingDeadline.type === 'career' && (
-                <label className="block space-y-2 text-xs text-zinc-400">
-                  <span>倒计时名称</span>
-                  <input
-                    type="text"
-                    value={tempTitle}
-                    onChange={(e) => setTempTitle(e.target.value)}
-                    className="w-full px-3.5 py-2 text-sm bg-black/50 border border-white/[0.1] rounded-xl text-white focus:outline-none focus:border-white/30"
-                  />
-                </label>
-              )}
+              <label className="block space-y-2 text-xs text-zinc-400">
+                <span>倒计时名称</span>
+                <input
+                  type="text"
+                  value={tempTitle}
+                  onChange={(e) => setTempTitle(e.target.value)}
+                  className="w-full px-3.5 py-2 text-sm bg-black/50 border border-white/[0.1] rounded-xl text-white focus:outline-none focus:border-white/30"
+                />
+              </label>
               <label htmlFor="header-deadline-date" className="text-xs text-zinc-400 block">选择新的截止/目标日期：</label>
               <input
                 id="header-deadline-date"
@@ -243,7 +222,7 @@ export function TopHeader({ onOpenMobileMenu }: TopHeaderProps) {
               </button>
               <button
                 onClick={handleSaveDeadline}
-                disabled={!tempDate || (editingDeadline.type === 'career' && !tempTitle.trim())}
+                disabled={!tempDate || !tempTitle.trim()}
                 className="disabled:opacity-50 disabled:cursor-not-allowed px-4 py-1.5 text-xs font-semibold linear-btn-primary rounded-full flex items-center gap-1.5 shadow-md"
               >
                 <Check className="w-3.5 h-3.5" />

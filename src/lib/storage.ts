@@ -63,11 +63,16 @@ export const STORAGE_KEYS = {
   CAREER_DEADLINE: 'workspace_career_deadline_v4',
   CAREER_COUNTDOWN: 'workspace_career_countdown_v1',
   THESIS_DRAFT_DEADLINE: 'workspace_thesis_draft_deadline_v4',
+  THESIS_COUNTDOWN: 'workspace_thesis_countdown_v1',
 }
 
 export const DEFAULT_CAREER_COUNTDOWN = { title: '秋招冲刺截止', date: '2026-11-20' }
 
-function isCareerCountdown(value: unknown): value is typeof DEFAULT_CAREER_COUNTDOWN {
+export const DEFAULT_THESIS_COUNTDOWN = { title: '初稿完成送审', date: '2027-02-04' }
+
+type Countdown = { title: string; date: string }
+
+function isCountdown(value: unknown): value is Countdown {
   if (!value || typeof value !== 'object') return false
   const { title, date } = value as Record<string, unknown>
   return typeof title === 'string' && !!title.trim() && typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date)
@@ -245,6 +250,7 @@ export const StorageService = {
       currentSyncStatus = 'syncing'
       dispatchStatusChange()
 
+      const thesisCountdown = getItem<unknown>(STORAGE_KEYS.THESIS_COUNTDOWN, null)
       const payload = [
         { key: STORAGE_KEYS.JOBS, value: StorageService.getJobs() },
         { key: STORAGE_KEYS.THESIS, value: StorageService.getThesis() },
@@ -263,6 +269,10 @@ export const StorageService = {
         { key: STORAGE_KEYS.TIMEBLOCKS, value: StorageService.getTimeBlocks() },
         { key: STORAGE_KEYS.CAREER_COUNTDOWN, value: StorageService.getCareerCountdown() },
       ]
+
+      if (isCountdown(thesisCountdown)) {
+        payload.push({ key: STORAGE_KEYS.THESIS_COUNTDOWN, value: thesisCountdown })
+      }
 
       const { error } = await supabase.from('workspace_storage').upsert(
         payload.map((item) => ({ ...item, updated_at: new Date().toISOString() }))
@@ -328,23 +338,42 @@ export const StorageService = {
   // 倒计时重要里程碑日期
   getCareerCountdown: () => {
     const saved = getItem<unknown>(STORAGE_KEYS.CAREER_COUNTDOWN, null)
-    if (isCareerCountdown(saved)) return saved
+    if (isCountdown(saved)) return saved
     return {
       ...DEFAULT_CAREER_COUNTDOWN,
       date: getItem(STORAGE_KEYS.CAREER_DEADLINE, DEFAULT_CAREER_COUNTDOWN.date),
     }
   },
-  saveCareerCountdown: (countdown: typeof DEFAULT_CAREER_COUNTDOWN) => {
-    if (isCareerCountdown(countdown)) {
+  saveCareerCountdown: (countdown: Countdown) => {
+    if (isCountdown(countdown)) {
       setItem(STORAGE_KEYS.CAREER_COUNTDOWN, { title: countdown.title.trim(), date: countdown.date })
     }
+  },
+
+  getThesisCountdown: () => {
+    const saved = getItem<unknown>(STORAGE_KEYS.THESIS_COUNTDOWN, null)
+    if (isCountdown(saved)) return saved
+    return { ...DEFAULT_THESIS_COUNTDOWN, date: StorageService.getThesisDraftDeadline() }
+  },
+  saveThesisCountdown: (countdown: Countdown) => {
+    if (!isCountdown(countdown)) return
+
+    const title = countdown.title.trim()
+    const saved = getItem<unknown>(STORAGE_KEYS.THESIS_COUNTDOWN, null)
+    // 归档后的送审日期应独立于后续论文目标。
+    if (!isCountdown(saved) && title === DEFAULT_THESIS_COUNTDOWN.title) {
+      StorageService.saveThesisDraftDeadline(countdown.date)
+      return
+    }
+
+    setItem(STORAGE_KEYS.THESIS_COUNTDOWN, { title, date: countdown.date })
   },
 
   getThesisDraftDeadline: (): string => {
     const custom = getItem<string | null>(STORAGE_KEYS.THESIS_DRAFT_DEADLINE, null)
     if (custom) return custom
     const thesis = StorageService.getThesis()
-    return thesis.blindReviewDate || '2027-02-04'
+    return thesis.blindReviewDate || DEFAULT_THESIS_COUNTDOWN.date
   },
   saveThesisDraftDeadline: (date: string) => {
     setItem(STORAGE_KEYS.THESIS_DRAFT_DEADLINE, date)
@@ -502,6 +531,7 @@ export const StorageService = {
 
   // 全量备份与恢复
   exportAllData: () => {
+    const thesisCountdown = getItem<unknown>(STORAGE_KEYS.THESIS_COUNTDOWN, null)
     return {
       version: '3.0',
       exportDate: new Date().toISOString(),
@@ -517,6 +547,7 @@ export const StorageService = {
       planTasks: StorageService.getPlanTasks(),
       dashboardVisibility: StorageService.getDashboardVisibility(),
       careerCountdown: StorageService.getCareerCountdown(),
+      ...(isCountdown(thesisCountdown) ? { thesisCountdown } : {}),
       habits: StorageService.getHabits(),
       timeBlocks: StorageService.getTimeBlocks(),
       notes: StorageService.getNotes(),
@@ -537,7 +568,10 @@ export const StorageService = {
     if (data.top3) StorageService.saveTop3(data.top3)
     if (data.planTasks) StorageService.savePlanTasks(data.planTasks)
     if (data.dashboardVisibility) StorageService.saveDashboardVisibility(data.dashboardVisibility)
-    if (isCareerCountdown(data.careerCountdown)) StorageService.saveCareerCountdown(data.careerCountdown)
+    if (isCountdown(data.careerCountdown)) StorageService.saveCareerCountdown(data.careerCountdown)
+    if (isCountdown(data.thesisCountdown)) {
+      setItem(STORAGE_KEYS.THESIS_COUNTDOWN, data.thesisCountdown)
+    }
     if (data.habits) StorageService.saveHabits(data.habits)
     if (data.timeBlocks) StorageService.saveTimeBlocks(data.timeBlocks)
     if (data.notes) StorageService.saveNotes(data.notes)

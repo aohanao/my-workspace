@@ -22,7 +22,7 @@ import {
   X,
 } from 'lucide-react'
 import Link from 'next/link'
-import { DEFAULT_CAREER_COUNTDOWN, StorageService } from '@/lib/storage'
+import { DEFAULT_CAREER_COUNTDOWN, DEFAULT_THESIS_COUNTDOWN, StorageService } from '@/lib/storage'
 import { PlanWindow } from '@/components/layout/plan-window'
 import { DashboardDisplaySettings } from '@/components/dashboard/display-settings'
 import { DashboardModule, DashboardModuleLayout } from '@/components/dashboard/module-layout'
@@ -77,15 +77,11 @@ export default function DashboardPage() {
   const [leetcode, setLeetcode] = useState<LeetCodeItem[]>([])
   const [habits, setHabits] = useState<HabitItem[]>([])
   const [careerTarget, setCareerTarget] = useState(DEFAULT_CAREER_COUNTDOWN)
-  const [thesisDeadline, setThesisDeadline] = useState('2026-12-20')
+  const [thesisTarget, setThesisTarget] = useState(DEFAULT_THESIS_COUNTDOWN)
   const [moduleVisibility, setModuleVisibility] = useState<DashboardVisibility>(DEFAULT_DASHBOARD_VISIBILITY)
   
   // 倒计时修改弹窗状态
-  const [editingDeadline, setEditingDeadline] = useState<{
-    type: 'career' | 'thesis'
-    title: string
-    currentDate: string
-  } | null>(null)
+  const [editingDeadline, setEditingDeadline] = useState<'career' | 'thesis' | null>(null)
   const [tempDate, setTempDate] = useState('')
   const [tempTitle, setTempTitle] = useState('')
 
@@ -115,7 +111,7 @@ export default function DashboardPage() {
     setLeetcode(StorageService.getLeetCode())
     setHabits(StorageService.getHabits())
     setCareerTarget(StorageService.getCareerCountdown())
-    setThesisDeadline(StorageService.getThesisDraftDeadline())
+    setThesisTarget(StorageService.getThesisCountdown())
     setModuleVisibility(StorageService.getDashboardVisibility())
   }
 
@@ -129,15 +125,11 @@ export default function DashboardPage() {
     }
   }, [])
 
-  const handleOpenEditCareer = () => {
-    const current = StorageService.getCareerCountdown()
-    setTempDate(current.date)
-    setTempTitle(current.title)
-    setEditingDeadline({
-      type: 'career',
-      title: '编辑倒计时',
-      currentDate: current.date,
-    })
+  const handleOpenEditDeadline = (type: 'career' | 'thesis') => {
+    const target = type === 'career' ? StorageService.getCareerCountdown() : StorageService.getThesisCountdown()
+    setTempDate(target.date)
+    setTempTitle(target.title)
+    setEditingDeadline(type)
   }
 
   const toggleModule = (id: DashboardModuleId) => {
@@ -152,23 +144,13 @@ export default function DashboardPage() {
     StorageService.saveDashboardVisibility(updated)
   }
 
-  const handleOpenEditThesis = () => {
-    const current = StorageService.getThesisDraftDeadline()
-    setTempDate(current)
-    setEditingDeadline({
-      type: 'thesis',
-      title: '调整论文送审目标日期',
-      currentDate: current,
-    })
-  }
-
   const handleSaveDeadline = () => {
-    if (!tempDate || !editingDeadline) return
-    if (editingDeadline.type === 'career') {
-      if (!tempTitle.trim()) return
-      StorageService.saveCareerCountdown({ title: tempTitle, date: tempDate })
+    if (!tempDate || !tempTitle.trim() || !editingDeadline) return
+    const target = { title: tempTitle, date: tempDate }
+    if (editingDeadline === 'career') {
+      StorageService.saveCareerCountdown(target)
     } else {
-      StorageService.saveThesisDraftDeadline(tempDate)
+      StorageService.saveThesisCountdown(target)
     }
     loadData()
     setEditingDeadline(null)
@@ -232,7 +214,7 @@ export default function DashboardPage() {
   }
 
   const careerCountdown = getDaysLeft(careerTarget.date)
-  const thesisCountdown = getDaysLeft(thesisDeadline)
+  const thesisCountdown = getDaysLeft(thesisTarget.date)
 
   const totalJobs = jobs.length
   const activeInterviews = jobs.filter((j) => ['interview1', 'interview2', 'hr'].includes(j.status))
@@ -278,7 +260,7 @@ export default function DashboardPage() {
             {moduleVisibility.careerCountdown && <button
               type="button"
               data-dashboard-module="careerCountdown"
-              onClick={handleOpenEditCareer}
+              onClick={() => handleOpenEditDeadline('career')}
               className="p-4 sm:p-5 rounded-2xl bg-black/40 border border-white/[0.08] text-center hover:border-white/20 transition-all cursor-pointer sm:min-w-[155px]"
               title={`编辑倒计时 · ${careerTarget.title}`}
             >
@@ -295,17 +277,17 @@ export default function DashboardPage() {
             {moduleVisibility.thesisCountdown && <button
               type="button"
               data-dashboard-module="thesisCountdown"
-              onClick={handleOpenEditThesis}
+              onClick={() => handleOpenEditDeadline('thesis')}
               className="p-4 sm:p-5 rounded-2xl bg-black/40 border border-white/[0.08] text-center hover:border-white/20 transition-all cursor-pointer sm:min-w-[155px]"
-              title="点击调整论文送审目标日期"
+              title={`编辑倒计时 · ${thesisTarget.title}`}
             >
-              <span className="text-xs font-medium text-zinc-400 block mb-1">
-                初稿完成送审
+              <span className="text-xs font-medium text-zinc-400 block mb-1 break-all">
+                {thesisTarget.title}
               </span>
               <div className="text-2xl sm:text-3xl font-bold font-mono text-white tracking-tight">
                 {thesisCountdown.days} <span className="text-sm sm:text-base font-medium text-zinc-300">天</span>
               </div>
-              <span className="text-xs sm:text-sm text-zinc-400 block mt-1 font-mono">{thesisDeadline.replaceAll('-', '.')}</span>
+              <span className="text-xs sm:text-sm text-zinc-400 block mt-1 font-mono">{thesisTarget.date.replaceAll('-', '.')}</span>
             </button>}
           </div>
           )}
@@ -813,7 +795,7 @@ export default function DashboardPage() {
             <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
               <h3 className="text-sm font-bold text-white flex items-center gap-2">
                 <Calendar className="w-4 h-4 text-cyan-400" />
-                <span>{editingDeadline.title}</span>
+                <span>编辑倒计时</span>
               </h3>
               <button
                 onClick={() => setEditingDeadline(null)}
@@ -824,17 +806,15 @@ export default function DashboardPage() {
             </div>
 
             <div className="space-y-2">
-              {editingDeadline.type === 'career' && (
-                <label className="block space-y-2 text-xs text-zinc-400">
-                  <span>倒计时名称</span>
-                  <input
-                    type="text"
-                    value={tempTitle}
-                    onChange={(e) => setTempTitle(e.target.value)}
-                    className="w-full px-3.5 py-2 text-sm bg-black/50 border border-white/[0.1] rounded-xl text-white focus:outline-none focus:border-white/30"
-                  />
-                </label>
-              )}
+              <label className="block space-y-2 text-xs text-zinc-400">
+                <span>倒计时名称</span>
+                <input
+                  type="text"
+                  value={tempTitle}
+                  onChange={(e) => setTempTitle(e.target.value)}
+                  className="w-full px-3.5 py-2 text-sm bg-black/50 border border-white/[0.1] rounded-xl text-white focus:outline-none focus:border-white/30"
+                />
+              </label>
               <label htmlFor="dashboard-deadline-date" className="text-xs text-zinc-400 block">选择新的截止/目标日期：</label>
               <input
                 id="dashboard-deadline-date"
@@ -859,7 +839,7 @@ export default function DashboardPage() {
               </button>
               <button
                 onClick={handleSaveDeadline}
-                disabled={!tempDate || (editingDeadline.type === 'career' && !tempTitle.trim())}
+                disabled={!tempDate || !tempTitle.trim()}
                 className="disabled:opacity-50 disabled:cursor-not-allowed px-4 py-1.5 text-xs font-semibold linear-btn-primary rounded-full flex items-center gap-1.5 shadow-md"
               >
                 <Check className="w-3.5 h-3.5" />
