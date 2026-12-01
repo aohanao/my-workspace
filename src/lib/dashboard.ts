@@ -1,5 +1,5 @@
 export const DASHBOARD_MODULES = [
-  { id: 'careerCountdown', label: '秋招倒计时', description: '秋招冲刺目标日期' },
+  { id: 'careerCountdown', label: '自定义倒计时', description: '可调整名称和目标日期' },
   { id: 'thesisCountdown', label: '论文倒计时', description: '初稿完成送审日期' },
   { id: 'tasks', label: '今日安排与核心待办', description: '今日任务、四象限与完成进度' },
   { id: 'plans', label: '周月计划', description: '本周、本月目标与历史归档' },

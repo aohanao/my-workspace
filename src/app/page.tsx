@@ -22,7 +22,7 @@ import {
   X,
 } from 'lucide-react'
 import Link from 'next/link'
-import { StorageService } from '@/lib/storage'
+import { DEFAULT_CAREER_COUNTDOWN, StorageService } from '@/lib/storage'
 import { PlanWindow } from '@/components/layout/plan-window'
 import { DashboardDisplaySettings } from '@/components/dashboard/display-settings'
 import { DashboardModule, DashboardModuleLayout } from '@/components/dashboard/module-layout'
@@ -76,7 +76,7 @@ export default function DashboardPage() {
   const [dailyTasks, setDailyTasks] = useState<DailyTop3Item[]>([])
   const [leetcode, setLeetcode] = useState<LeetCodeItem[]>([])
   const [habits, setHabits] = useState<HabitItem[]>([])
-  const [careerDeadline, setCareerDeadline] = useState('2026-11-20')
+  const [careerTarget, setCareerTarget] = useState(DEFAULT_CAREER_COUNTDOWN)
   const [thesisDeadline, setThesisDeadline] = useState('2026-12-20')
   const [moduleVisibility, setModuleVisibility] = useState<DashboardVisibility>(DEFAULT_DASHBOARD_VISIBILITY)
   
@@ -87,6 +87,7 @@ export default function DashboardPage() {
     currentDate: string
   } | null>(null)
   const [tempDate, setTempDate] = useState('')
+  const [tempTitle, setTempTitle] = useState('')
 
   // 待办添加与编辑状态
   const [newTaskText, setNewTaskText] = useState('')
@@ -113,7 +114,7 @@ export default function DashboardPage() {
     setDailyTasks(StorageService.getTop3())
     setLeetcode(StorageService.getLeetCode())
     setHabits(StorageService.getHabits())
-    setCareerDeadline(StorageService.getCareerDeadline())
+    setCareerTarget(StorageService.getCareerCountdown())
     setThesisDeadline(StorageService.getThesisDraftDeadline())
     setModuleVisibility(StorageService.getDashboardVisibility())
   }
@@ -129,12 +130,13 @@ export default function DashboardPage() {
   }, [])
 
   const handleOpenEditCareer = () => {
-    const current = StorageService.getCareerDeadline()
-    setTempDate(current)
+    const current = StorageService.getCareerCountdown()
+    setTempDate(current.date)
+    setTempTitle(current.title)
     setEditingDeadline({
       type: 'career',
-      title: '调整秋招冲刺目标日期',
-      currentDate: current,
+      title: '编辑倒计时',
+      currentDate: current.date,
     })
   }
 
@@ -163,7 +165,8 @@ export default function DashboardPage() {
   const handleSaveDeadline = () => {
     if (!tempDate || !editingDeadline) return
     if (editingDeadline.type === 'career') {
-      StorageService.saveCareerDeadline(tempDate)
+      if (!tempTitle.trim()) return
+      StorageService.saveCareerCountdown({ title: tempTitle, date: tempDate })
     } else {
       StorageService.saveThesisDraftDeadline(tempDate)
     }
@@ -228,7 +231,7 @@ export default function DashboardPage() {
     StorageService.saveTop3ForDate(getLocalDateKey(), updated)
   }
 
-  const careerCountdown = getDaysLeft(careerDeadline)
+  const careerCountdown = getDaysLeft(careerTarget.date)
   const thesisCountdown = getDaysLeft(thesisDeadline)
 
   const totalJobs = jobs.length
@@ -271,21 +274,21 @@ export default function DashboardPage() {
           {/* 双核心关键倒计时胶囊 */}
           {(moduleVisibility.careerCountdown || moduleVisibility.thesisCountdown) && (
           <div className={`grid ${moduleVisibility.careerCountdown && moduleVisibility.thesisCountdown ? 'grid-cols-2' : 'grid-cols-1'} gap-3.5 sm:gap-4 shrink-0 w-full lg:w-auto`}>
-            {/* 秋招倒计时 */}
+            {/* 自定义倒计时 */}
             {moduleVisibility.careerCountdown && <button
               type="button"
               data-dashboard-module="careerCountdown"
               onClick={handleOpenEditCareer}
               className="p-4 sm:p-5 rounded-2xl bg-black/40 border border-white/[0.08] text-center hover:border-white/20 transition-all cursor-pointer sm:min-w-[155px]"
-              title="点击调整秋招冲刺目标日期"
+              title={`编辑倒计时 · ${careerTarget.title}`}
             >
-              <span className="text-xs font-medium text-zinc-400 block mb-1">
-                秋招冲刺截止
+              <span className="text-xs font-medium text-zinc-400 block mb-1 break-all">
+                {careerTarget.title}
               </span>
               <div className="text-2xl sm:text-3xl font-bold font-mono text-white tracking-tight">
                 {careerCountdown.days} <span className="text-sm sm:text-base font-medium text-zinc-300">天</span>
               </div>
-              <span className="text-xs sm:text-sm text-zinc-400 block mt-1 font-mono">{careerDeadline.replaceAll('-', '.')}</span>
+              <span className="text-xs sm:text-sm text-zinc-400 block mt-1 font-mono">{careerTarget.date.replaceAll('-', '.')}</span>
             </button>}
 
             {/* 论文初稿完成送审倒计时 */}
@@ -821,8 +824,20 @@ export default function DashboardPage() {
             </div>
 
             <div className="space-y-2">
-              <label className="text-xs text-zinc-400 block">选择新的截止/目标日期：</label>
+              {editingDeadline.type === 'career' && (
+                <label className="block space-y-2 text-xs text-zinc-400">
+                  <span>倒计时名称</span>
+                  <input
+                    type="text"
+                    value={tempTitle}
+                    onChange={(e) => setTempTitle(e.target.value)}
+                    className="w-full px-3.5 py-2 text-sm bg-black/50 border border-white/[0.1] rounded-xl text-white focus:outline-none focus:border-white/30"
+                  />
+                </label>
+              )}
+              <label htmlFor="dashboard-deadline-date" className="text-xs text-zinc-400 block">选择新的截止/目标日期：</label>
               <input
+                id="dashboard-deadline-date"
                 type="date"
                 value={tempDate}
                 onChange={(e) => setTempDate(e.target.value)}
@@ -844,7 +859,8 @@ export default function DashboardPage() {
               </button>
               <button
                 onClick={handleSaveDeadline}
-                className="px-4 py-1.5 text-xs font-semibold linear-btn-primary rounded-full flex items-center gap-1.5 shadow-md"
+                disabled={!tempDate || (editingDeadline.type === 'career' && !tempTitle.trim())}
+                className="disabled:opacity-50 disabled:cursor-not-allowed px-4 py-1.5 text-xs font-semibold linear-btn-primary rounded-full flex items-center gap-1.5 shadow-md"
               >
                 <Check className="w-3.5 h-3.5" />
                 <span>确认修改</span>
