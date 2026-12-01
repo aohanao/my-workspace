@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import {
   Calendar as CalendarIcon,
   ChevronLeft,
@@ -34,14 +34,24 @@ export function CalendarModal({ isOpen, onClose }: CalendarModalProps) {
   const [journal, setJournal] = useState('')
   const [moodSaved, setMoodSaved] = useState(false)
 
-  // 待办列表 (全量与选中日期)
+  // 日期标记和选中日期的清单共用全量待办数据
   const [allTasks, setAllTasks] = useState<DailyTop3Item[]>([])
-  const [tasks, setTasks] = useState<DailyTop3Item[]>([])
+  const tasks = allTasks.filter((task) => task.date === selectedDate)
   const [newTaskText, setNewTaskText] = useState('')
   const [newTaskPriority, setNewTaskPriority] = useState<TaskPriority>('重急')
 
   // 全局数据索引
   const [energyLogs, setEnergyLogs] = useState<EnergyMoodLog[]>([])
+
+  const loadDateData = useCallback((dateStr: string) => {
+    const logs = StorageService.getEnergyMoodLogs()
+    setEnergyLogs(logs)
+    const log = logs.find((l) => l.date === dateStr)
+    setEnergy(log?.energy ?? 4)
+    setMood(log?.mood ?? 4)
+    setJournal(log?.journal ?? '')
+    setAllTasks(StorageService.getAllTop3())
+  }, [])
 
   useEffect(() => {
     if (!isOpen) return
@@ -51,27 +61,16 @@ export function CalendarModal({ isOpen, onClose }: CalendarModalProps) {
     const todayStr = getLocalDateKey()
     setSelectedDate(todayStr)
     loadDateData(todayStr)
+  }, [isOpen, loadDateData])
 
+  useEffect(() => {
+    if (!isOpen) return
     const handleUpdate = () => {
       loadDateData(selectedDate)
     }
     window.addEventListener('workspace-data-updated', handleUpdate)
     return () => window.removeEventListener('workspace-data-updated', handleUpdate)
-  }, [isOpen])
-
-  const loadDateData = (dateStr: string) => {
-    const logs = StorageService.getEnergyMoodLogs()
-    setEnergyLogs(logs)
-    const log = logs.find((l) => l.date === dateStr)
-    setEnergy(log?.energy ?? 4)
-    setMood(log?.mood ?? 4)
-    setJournal(log?.journal ?? '')
-
-    const all = StorageService.getAllTop3()
-    setAllTasks(all)
-    const dateTasks = all.filter((t) => t.date === dateStr)
-    setTasks(dateTasks)
-  }
+  }, [isOpen, selectedDate, loadDateData])
 
   const handleSelectDate = (dateStr: string) => {
     setSelectedDate(dateStr)
@@ -106,17 +105,13 @@ export function CalendarModal({ isOpen, onClose }: CalendarModalProps) {
       createdAt: new Date().toISOString(),
     }
     const updated = [...tasks, newItem]
-    setTasks(updated)
     StorageService.saveTop3ForDate(selectedDate, updated)
-    setAllTasks(StorageService.getAllTop3())
     setNewTaskText('')
   }
 
   const handleToggleTask = (id: string) => {
     const updated = tasks.map((t) => (t.id === id ? { ...t, done: !t.done } : t))
-    setTasks(updated)
     StorageService.saveTop3ForDate(selectedDate, updated)
-    setAllTasks(StorageService.getAllTop3())
   }
 
   const handleCyclePriority = (id: string, current?: TaskPriority) => {
@@ -128,18 +123,14 @@ export function CalendarModal({ isOpen, onClose }: CalendarModalProps) {
     }
     const nextPriority = cycleMap[current || '重急']
     const updated = tasks.map((t) => (t.id === id ? { ...t, priority: nextPriority } : itemPriorityHelper(t, nextPriority)))
-    setTasks(updated)
     StorageService.saveTop3ForDate(selectedDate, updated)
-    setAllTasks(StorageService.getAllTop3())
   }
 
   const itemPriorityHelper = (t: DailyTop3Item, p: TaskPriority) => ({ ...t, priority: p })
 
   const handleDeleteTask = (id: string) => {
     const updated = tasks.filter((t) => t.id !== id)
-    setTasks(updated)
     StorageService.saveTop3ForDate(selectedDate, updated)
-    setAllTasks(StorageService.getAllTop3())
   }
 
   if (!isOpen) return null
