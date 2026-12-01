@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useReducedMotion } from 'framer-motion'
 import {
   BarChart3,
@@ -12,6 +12,7 @@ import {
   ArrowLeft,
   Sparkles,
   Zap,
+  X,
 } from 'lucide-react'
 import Link from 'next/link'
 import {
@@ -33,10 +34,14 @@ import { InterviewConversionModal } from '@/components/career/interview-conversi
 import { CAREER_STAGE_COLORS, getCareerStageBadge as getJobStageBadge } from '@/lib/career-theme'
 import '../career-theme.css'
 
+const NON_CITY_LOCATIONS = new Set(['', '未填', '其他', '待定', '全国'])
+
 export default function CareerAnalyticsPage() {
   const [jobs, setJobs] = useState<JobApplication[]>([])
   const [funnelView, setFunnelView] = useState<'overview' | 'rounds'>('overview')
   const [isConversionModalOpen, setIsConversionModalOpen] = useState(false)
+  const [selectedCity, setSelectedCity] = useState<string | null>(null)
+  const cityDialogRef = useRef<HTMLDialogElement>(null)
   const reducedMotion = useReducedMotion()
 
   const loadData = () => {
@@ -49,6 +54,11 @@ export default function CareerAnalyticsPage() {
     window.addEventListener('workspace-data-updated', handleUpdate)
     return () => window.removeEventListener('workspace-data-updated', handleUpdate)
   }, [])
+
+  useEffect(() => {
+    const dialog = cityDialogRef.current
+    if (selectedCity && dialog && !dialog.open) dialog.showModal()
+  }, [selectedCity])
 
   // 严格区分实际已投递与未投递
   const appliedJobs = jobs.filter((j) => isJobApplied(j))
@@ -123,19 +133,20 @@ export default function CareerAnalyticsPage() {
     .map(([status, item]) => ({ ...item, fill: CAREER_STAGE_COLORS[status as JobStatus] }))
     .filter((item) => item.count > 0)
 
-  const cityMap: Record<string, number> = {}
-  jobs.forEach((j) => {
-    const rawCity = (j.location || '').trim()
-    // 排除未填、空值、其他等非实际城市
-    if (!rawCity || rawCity === '未填' || rawCity === '其他' || rawCity === '其他/未填' || rawCity === '待定' || rawCity === '全国') {
-      return
+  const jobsByCity = new Map<string, JobApplication[]>()
+  for (const job of appliedJobs) {
+    const cities = Array.from(new Set(job.location?.split(/[/／、,，;；|｜\n]+/).map((city) => city.trim())))
+    for (const city of cities) {
+      if (NON_CITY_LOCATIONS.has(city)) continue
+      const cityJobs = jobsByCity.get(city)
+      if (cityJobs) cityJobs.push(job)
+      else jobsByCity.set(city, [job])
     }
-    cityMap[rawCity] = (cityMap[rawCity] || 0) + 1
-  })
-  const cityData = Object.entries(cityMap)
-    .map(([city, count]) => ({ city, count }))
+  }
+  const cityData = Array.from(jobsByCity, ([city, cityJobs]) => ({ city, count: cityJobs.length }))
     .sort((a, b) => b.count - a.count)
     .slice(0, 6)
+  const selectedCityJobs = selectedCity ? jobsByCity.get(selectedCity) ?? [] : []
 
   const totalQuestionsCount = jobs.reduce((acc, job) => {
     return acc + (job.interviews?.reduce((qAcc, iv) => qAcc + (iv.questions?.length || 0), 0) || 0)
@@ -467,7 +478,7 @@ export default function CareerAnalyticsPage() {
               <MapPin className="w-4 sm:w-5 h-4 sm:h-5 text-emerald-300" />
               工作地点 / Base 分布
             </h3>
-            <span className="text-xs sm:text-sm text-zinc-400">意向城市</span>
+            <span className="text-xs sm:text-sm text-zinc-400">点击城市查看投递</span>
           </div>
 
           <div className="h-48 sm:h-56 w-full flex items-center justify-center">
@@ -476,7 +487,35 @@ export default function CareerAnalyticsPage() {
                 <BarChart data={cityData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                   <defs><linearGradient id="career-city-bar" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#a5f3fc" stopOpacity={.95} /><stop offset="100%" stopColor="#67e8f9" stopOpacity={.3} /></linearGradient></defs>
                   <CartesianGrid strokeDasharray="3 5" stroke="rgba(165,243,252,0.07)" vertical={false} />
-                  <XAxis dataKey="city" fontSize={12} stroke="#94a3b8" axisLine={false} tickLine={false} />
+                  <XAxis
+                    dataKey="city"
+                    fontSize={12}
+                    axisLine={false}
+                    tickLine={false}
+                    tick={({ x, y, payload }: { x: number; y: number; payload: { value: string } }) => {
+                      const city = payload.value
+                      return (
+                        <g
+                          role="button"
+                          tabIndex={0}
+                          aria-label={`查看${city}的投递记录`}
+                          aria-haspopup="dialog"
+                          className="group cursor-pointer"
+                          onClick={() => setSelectedCity(city)}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter' || event.key === ' ') {
+                              event.preventDefault()
+                              setSelectedCity(city)
+                            }
+                          }}
+                        >
+                          <text x={x} y={y} textAnchor="middle" dominantBaseline="hanging" fontSize={12} className="fill-slate-400 group-hover:fill-cyan-200 group-focus:fill-cyan-200">
+                            {city}
+                          </text>
+                        </g>
+                      )
+                    }}
+                  />
                   <YAxis allowDecimals={false} fontSize={12} stroke="#94a3b8" axisLine={false} tickLine={false} />
                   <Tooltip
                     content={({ active, payload, label }) => {
@@ -496,12 +535,25 @@ export default function CareerAnalyticsPage() {
                       return null
                     }}
                   />
-                  <Bar dataKey="count" name="投递数" fill="url(#career-city-bar)" radius={[6, 6, 0, 0]} maxBarSize={44} isAnimationActive={!reducedMotion} animationDuration={600} />
+                  <Bar
+                    dataKey="count"
+                    name="投递数"
+                    fill="url(#career-city-bar)"
+                    radius={[6, 6, 0, 0]}
+                    maxBarSize={44}
+                    isAnimationActive={!reducedMotion}
+                    animationDuration={600}
+                    className="cursor-pointer"
+                    onClick={(_entry, index) => {
+                      const city = cityData[index]?.city
+                      if (city) setSelectedCity(city)
+                    }}
+                  />
                 </BarChart>
               </ResponsiveContainer>
             ) : (
               <div className="text-xs sm:text-sm text-zinc-500 text-center">
-                暂无具体城市分布数据（已自动过滤未填与其他）
+                暂无填写具体工作地点的投递记录
               </div>
             )}
           </div>
@@ -572,6 +624,50 @@ export default function CareerAnalyticsPage() {
           </div>
         </div>
       </div>
+
+      <dialog
+        ref={cityDialogRef}
+        aria-labelledby="city-applications-title"
+        onClose={() => setSelectedCity(null)}
+        className="career-dialog m-auto w-11/12 max-w-xl rounded-2xl border p-0 text-zinc-100 backdrop:bg-black/70"
+      >
+        <div className="flex max-h-[85dvh] flex-col">
+          <div className="flex items-start justify-between gap-4 border-b border-white/[0.08] p-4 sm:p-5">
+            <div className="min-w-0">
+              <h2 id="city-applications-title" className="break-words text-base font-bold text-white">{selectedCity}投递明细</h2>
+              <p className="mt-1 text-xs text-zinc-400">{selectedCityJobs.length} 条已投递记录</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => cityDialogRef.current?.close()}
+              aria-label="关闭投递明细"
+              className="shrink-0 rounded-lg p-2 text-zinc-300 hover:bg-white/10 hover:text-white"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <div className="min-h-0 overflow-y-auto p-4 sm:p-5">
+            {selectedCityJobs.length > 0 ? (
+              <ul className="divide-y divide-white/[0.08]">
+                {selectedCityJobs.map((job) => {
+                  const badge = getJobStageBadge(job)
+                  return (
+                    <li key={job.id} className="flex items-start justify-between gap-3 py-3 first:pt-0 last:pb-0">
+                      <div className="min-w-0 break-words">
+                        <p className="text-sm font-semibold text-white">{job.company}</p>
+                        {job.role && <p className="mt-1 text-xs text-zinc-300">{job.role}</p>}
+                      </div>
+                      <span className={`shrink-0 rounded-full border px-2 py-1 text-xs ${badge.color}`}>{badge.text}</span>
+                    </li>
+                  )
+                })}
+              </ul>
+            ) : (
+              <p className="py-4 text-center text-sm text-zinc-400">这个城市暂无投递记录</p>
+            )}
+          </div>
+        </div>
+      </dialog>
 
       {/* 多轮面试转化率全景弹窗 */}
       <InterviewConversionModal
